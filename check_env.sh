@@ -1,12 +1,11 @@
 #!/bin/bash
 # ==============================================================================
-# check_env.sh - confirm tools, the AWS login and Route 53 zone, and the
-#                Cloudflare token, zone and Zero Trust organization
+# check_env.sh - confirm tools, the AWS login, and the Cloudflare token,
+#                zone and Zero Trust organization
 #
 # The lab needs:
 #
 #   AWS credentials        the usual profile or environment, us-east-1
-#   AWS_ZONE               a public Route 53 zone in this account (lab.env)
 #   CLOUDFLARE_API_TOKEN   exported in the shell (the provider reads it
 #                          from there), with
 #                            Zone     DNS                            Edit
@@ -49,7 +48,7 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# AWS and the Route 53 zone
+# AWS
 # ------------------------------------------------------------------------------
 
 echo "NOTE: Checking AWS cli connection."
@@ -59,18 +58,6 @@ if ! aws sts get-caller-identity --query "Account" --output text > /dev/null; th
   exit 1
 fi
 echo "NOTE: Successfully logged into AWS."
-
-zone_id=$(aws route53 list-hosted-zones-by-name \
-  --dns-name "${AWS_ZONE}." \
-  --query "HostedZones[?Name=='${AWS_ZONE}.' && Config.PrivateZone==\`false\`].Id | [0]" \
-  --output text)
-
-if [[ -z "${zone_id}" || "${zone_id}" == "None" ]]; then
-  echo "ERROR: No public Route 53 zone named ${AWS_ZONE} in this account."
-  echo "       Set AWS_ZONE in lab.env to a zone you own."
-  exit 1
-fi
-echo "NOTE: Found Route 53 zone ${AWS_ZONE} (${zone_id##*/})."
 
 # ------------------------------------------------------------------------------
 # The Cloudflare token

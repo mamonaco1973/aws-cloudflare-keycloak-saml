@@ -53,10 +53,11 @@ Keycloak**:
 - **Keycloak 26**, federated to AD over LDAPS, with two clients for
   Cloudflare: an OIDC client and a SAML client. The SAML client signs
   responses and assertions with a key pair Terraform made.
-- **One internal ALB** with ACM certificates. By host name it serves
-  Keycloak (`keycloak-private.<route 53 zone>`) and both sites (Apache).
-  Keycloak's name is a public Route 53 record whose answer is the ALB's
-  private addresses.
+- **One internal ALB** with one ACM certificate for all three names. By
+  host name it serves Keycloak (`keycloak-private.<zone>`) and both sites
+  (Apache). Keycloak's name is a **DNS-only** record in the same Cloudflare
+  zone: a CNAME to the internal ALB, so public DNS answers with private
+  `10.x` addresses and nothing on the internet can connect.
 - **Windows Server 2025 client**, joined to the domain. It has no public IP
   and no inbound rule; you reach it with Session Manager. Edge's first-run
   prompts are off, and the favorites bar holds both sites and Keycloak.
@@ -73,11 +74,11 @@ Keycloak**:
 
 ## Prerequisites
 
-- AWS credentials (us-east-1) and a **public Route 53 hosted zone**
-  (`AWS_ZONE` in `lab.env`)
-- A domain on **Cloudflare** (`CF_ZONE`) that public DNS delegates to
-  Cloudflare, with **Zero Trust** set up once in the dashboard (a team
-  name and the Free plan)
+- AWS credentials (us-east-1)
+- A domain on **Cloudflare** (`CF_ZONE` in `lab.env`) that public DNS
+  delegates to Cloudflare, with **Zero Trust** set up once in the
+  dashboard (a team name and the Free plan). The lab's three names and
+  ACM's validation records all go in this zone.
 - `CLOUDFLARE_API_TOKEN` exported, with these permissions:
   - Zone > DNS > Edit
   - Account > Cloudflare Tunnel > Edit
@@ -168,8 +169,8 @@ About **$0.24/hour** while it runs (us-east-1 on-demand):
 | Apache + connector, 2 x t3.micro | 0.021 |
 | EBS (about 90 GB gp3), Secrets Manager | 0.015 |
 
-Cloudflare Tunnel, Access (Free plan, up to 50 users), ACM certificates
-and the Route 53 record add nothing.
+Cloudflare Tunnel, Access (Free plan, up to 50 users), DNS and the ACM
+certificate add nothing.
 
 ## Teardown
 
@@ -181,14 +182,14 @@ Destroys 02-servers, then 01-directory. If Cloudflare still sees the
 connector's connections, it retries the tunnel delete. It then searches AWS
 (by the `lab` tag and by name) and Cloudflare for anything left and fails
 if it finds any. Secrets are created with no recovery window, so their
-names are free at once. The Route 53 zone, the Cloudflare zone and the
+names are free at once. The Cloudflare zone, its other records and the
 Zero Trust organization are never touched.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `lab.env` | zones and Keycloak's host name |
+| `lab.env` | the Cloudflare zone and Keycloak's host name |
 | `apply.sh`, `destroy.sh`, `check_env.sh`, `validate.sh` | build, teardown, prerequisites, checks |
 | `signin.py` | the in-VPC browser stand-in validate.sh runs over SSM |
 | `ssm.sh` | SSM Run Command helper |

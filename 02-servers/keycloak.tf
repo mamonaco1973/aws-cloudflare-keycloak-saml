@@ -4,7 +4,7 @@
 #
 # Ubuntu 26.04 in a private subnet running the official Keycloak
 # container, reachable only through the internal ALB (HTTP 8080 for the
-# app, 9000 for health). Its name, keycloak-private.<aws zone>, is in
+# app, 9000 for health). Its name, keycloak-private.<zone>, is in
 # public DNS but resolves to the ALB's 10.x addresses: anyone can look it
 # up, only something inside the VPC can connect.
 #

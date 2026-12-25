@@ -5,8 +5,8 @@
 # The hook: Cloudflare Access can sign users in through an identity
 # provider that the internet cannot reach, but only over SAML.
 #
-#   aws-saml.<cf zone>  Access login type "saml"  -> WORKS
-#   aws-oidc.<cf zone>  Access login type "oidc"  -> FAILS at the last step
+#   aws-saml.<zone>  Access login type "saml"  -> WORKS
+#   aws-oidc.<zone>  Access login type "oidc"  -> FAILS at the last step
 #
 # Same browser, same Keycloak, same AD user. The difference is who talks
 # to Keycloak:
@@ -24,8 +24,8 @@
 #   keycloak.tf    Keycloak 26 (Docker), LDAPS federation to mini-AD, an
 #                  OIDC client and a SAML client for Cloudflare
 #   alb.tf         ONE internal ALB: Keycloak and both sites by host name
-#   cert.tf        ACM certificates: Keycloak's in Route 53, the sites' at
-#                  Cloudflare; Keycloak's private name in Route 53
+#   cert.tf        one ACM certificate for all three names, validated at
+#                  Cloudflare; Keycloak's DNS-only name in the same zone
 #   web.tf         Apache, the page both sites show
 #   windows.tf     a domain-joined Windows Server client, SSM only
 #   connector.tf   cloudflared in Docker, its token in SSM Parameter Store
@@ -73,17 +73,12 @@ provider "cloudflare" {}
 # ==============================================================================
 
 variable "cf_zone" {
-  description = "Cloudflare zone for the two sites. Set in lab.env."
-  type        = string
-}
-
-variable "aws_zone" {
-  description = "Route 53 public zone for Keycloak's private name. Set in lab.env."
+  description = "Cloudflare zone for the sites and Keycloak. Set in lab.env."
   type        = string
 }
 
 variable "keycloak_host" {
-  description = "Keycloak's host label in aws_zone. Set in lab.env."
+  description = "Keycloak's host label in cf_zone. Set in lab.env."
   type        = string
 }
 
@@ -163,11 +158,6 @@ data "aws_secretsmanager_secret" "ad" {
   name = "cf-kc-${each.key}-ad-credentials"
 }
 
-data "aws_route53_zone" "aws" {
-  name         = var.aws_zone
-  private_zone = false
-}
-
 # Looked up, never managed: destroy leaves the zone, its other records and
 # the Zero Trust organization alone.
 data "cloudflare_zone" "cf" {
@@ -209,8 +199,8 @@ locals {
     }
   }
 
-  # Keycloak: a public DNS name with a private address.
-  keycloak_fqdn = "${var.keycloak_host}.${var.aws_zone}"
+  # Keycloak: a public DNS name with a private address (cert.tf).
+  keycloak_fqdn = "${var.keycloak_host}.${var.cf_zone}"
   keycloak_url  = "https://${local.keycloak_fqdn}"
   issuer        = "${local.keycloak_url}/realms/${var.realm_name}"
   oidc_base     = "${local.issuer}/protocol/openid-connect"

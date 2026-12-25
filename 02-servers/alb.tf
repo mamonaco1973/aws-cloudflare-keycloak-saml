@@ -4,15 +4,15 @@
 #
 #   host                          target
 #   ----------------------------  ----------------------------------------
-#   keycloak-private.<aws zone>   Keycloak :8080   (Windows client's browser,
-#                                                   validate.sh's sign-ins)
-#   aws-saml.<cf zone>            Apache :80       (only via the tunnel)
-#   aws-oidc.<cf zone>            Apache :80       (only via the tunnel)
-#   anything else                 404
+#   keycloak-private.<zone>   Keycloak :8080   (Windows client's browser,
+#                                               validate.sh's sign-ins)
+#   aws-saml.<zone>           Apache :80       (only via the tunnel)
+#   aws-oidc.<zone>           Apache :80       (only via the tunnel)
+#   anything else             404
 #
 # internal = true: private addresses only, so every name above resolves to
-# 10.x, wherever it is looked up. HTTPS on :443 with three ACM
-# certificates; the ALB picks one by the name the client asks for (SNI).
+# 10.x, wherever it is looked up. HTTPS on :443 with one ACM certificate
+# for all three names.
 #
 # Sharing one ALB does not open a path from Cloudflare to Keycloak.
 # Cloudflare reaches this VPC only down the tunnel, and the tunnel's
@@ -107,9 +107,8 @@ resource "aws_lb_target_group_attachment" "web" {
 # ------------------------------------------------------------------------------
 # HTTPS listener
 # ------------------------------------------------------------------------------
-# Keycloak's certificate is the default; the sites' certificate is added
-# below and served to clients that ask for a site's name (cloudflared does,
-# through origin_server_name, and checks it).
+# cloudflared asks for each site's name (origin_server_name) and checks the
+# certificate against it; browsers inside the VPC ask for Keycloak's.
 # ------------------------------------------------------------------------------
 
 resource "aws_lb_listener" "https" {
@@ -117,7 +116,7 @@ resource "aws_lb_listener" "https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
-  certificate_arn   = aws_acm_certificate_validation.keycloak.certificate_arn
+  certificate_arn   = aws_acm_certificate_validation.lab.certificate_arn
 
   default_action {
     type = "fixed-response"
@@ -128,11 +127,6 @@ resource "aws_lb_listener" "https" {
       status_code  = "404"
     }
   }
-}
-
-resource "aws_lb_listener_certificate" "sites" {
-  listener_arn    = aws_lb_listener.https.arn
-  certificate_arn = aws_acm_certificate_validation.sites.certificate_arn
 }
 
 resource "aws_lb_listener_rule" "keycloak" {

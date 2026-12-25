@@ -26,8 +26,8 @@ data "cloudflare_zero_trust_tunnel_cloudflared_token" "lab" {
 # ROUTES: THE TWO SITES AND NOTHING ELSE
 # ==============================================================================
 #
-#   aws-saml.<cf zone>  ->  https://<internal ALB>
-#   aws-oidc.<cf zone>  ->  https://<internal ALB>
+#   aws-saml.<zone>  ->  https://<internal ALB>
+#   aws-oidc.<zone>  ->  https://<internal ALB>
 #   anything else       ->  404
 #
 # This is the whole of Cloudflare's way into the VPC. There is no route
@@ -80,7 +80,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "lab" {
 # THE PUBLIC NAMES
 # ==============================================================================
 #
-# <site>.<cf zone> CNAME <tunnel id>.cfargotunnel.com, proxied: Cloudflare's
+# <site>.<zone> CNAME <tunnel id>.cfargotunnel.com, proxied: Cloudflare's
 # edge answers for the name and sends the request down the tunnel.
 # ==============================================================================
 

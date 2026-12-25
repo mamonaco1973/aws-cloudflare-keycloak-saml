@@ -2,7 +2,7 @@
 # CLOUDFLARE ACCESS: ONE PRIVATE KEYCLOAK, TWO WAYS
 # ==============================================================================
 #
-#                    aws-saml.<cf zone>           aws-oidc.<cf zone>
+#                    aws-saml.<zone>              aws-oidc.<zone>
 #   Access login     type "saml"                  type "oidc"
 #   Cloudflare gets  SSO URL, entity ID, and      auth, token and certs
 #                    Keycloak's signing           URLs, client ID and
@@ -76,7 +76,7 @@ resource "cloudflare_zero_trust_access_policy" "saml_group" {
 # The same realm's OIDC endpoints. auth_url works: the browser follows it
 # and signs in. token_url is the problem: after the browser brings the
 # authorization code back to the callback, Cloudflare's servers call it
-# to exchange the code for tokens, and keycloak-private.<aws zone>
+# to exchange the code for tokens, and keycloak-private.<zone>
 # resolves to 10.x. certs_url (the signing keys) is out of reach too.
 # ==============================================================================
 

@@ -5,17 +5,17 @@
 # Reverse order:
 #
 #   02-servers    Keycloak, Apache, the Windows client, the connector, the
-#                 internal ALB and its certificates, Keycloak's Route 53
-#                 name, the tunnel, both Access logins, policies and apps,
-#                 the site CNAMEs and ACM's validation records, the secrets
+#                 internal ALB and its certificate, the tunnel, both Access
+#                 logins, policies and apps, the DNS records (the sites,
+#                 Keycloak's DNS-only name, ACM's validation), the secrets
 #   01-directory  the domain controller, the AD secrets, NAT and the VPC
 #
 # Secrets are made with no recovery window, so they go at once and their
 # fixed names are free for the next build.
 #
 # Then it looks for anything left, by name and tag rather than from
-# state, in AWS and at Cloudflare. The Route 53 and Cloudflare zones,
-# their other records and the Zero Trust organization are never touched.
+# state, in AWS and at Cloudflare. The Cloudflare zone, its other records
+# and the Zero Trust organization are never touched.
 # Safe to rerun.
 # ==============================================================================
 
@@ -84,9 +84,6 @@ zones=$(curl -sS --max-time 20 \
   "https://api.cloudflare.com/client/v4/zones?name=${CF_ZONE}")
 account_id=$(jq -r '.result[0].account.id' <<<"${zones}")
 cf_zone_id=$(jq -r '.result[0].id' <<<"${zones}")
-r53_zone_id=$(aws route53 list-hosted-zones-by-name --dns-name "${AWS_ZONE}." \
-  --query "HostedZones[?Name=='${AWS_ZONE}.' && Config.PrivateZone==\`false\`].Id | [0]" \
-  --output text)
 
 cf_get() {
   curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -156,11 +153,6 @@ leftovers() {
     && echo "AWS SSM parameter /cf-kc/tunnel-token"
   aws iam list-roles --query "Roles[?starts_with(RoleName, 'cf-kc-')].RoleName" \
     --output text | tr '\t' '\n' | sed '/^$/d; s/^/AWS IAM role /'
-  if [[ -n "${r53_zone_id}" && "${r53_zone_id}" != "None" ]]; then
-    aws route53 list-resource-record-sets --hosted-zone-id "${r53_zone_id}" \
-      --query "ResourceRecordSets[?contains(Name, '${KEYCLOAK_HOST}.${AWS_ZONE}')].[Type,Name]" \
-      --output text | sed '/^$/d; s/^/Route 53 record /'
-  fi
 
   # Cloudflare
   cf_get "accounts/${account_id}/cfd_tunnel?is_deleted=false&name=cf-kc" \
@@ -172,7 +164,8 @@ leftovers() {
   cf_get "accounts/${account_id}/access/identity_providers" \
     | jq -r '.result[]? | select(.name | contains("cf-kc lab")) | "Access login \(.name)"'
   cf_get "zones/${cf_zone_id}/dns_records?per_page=500" \
-    | jq -r '.result[]? | select(.name | test("(^|\\.)aws-(saml|oidc)\\."))
+    | jq -r --arg kc "${KEYCLOAK_HOST}" '.result[]?
+             | select(.name | test("(^|\\.)(aws-saml|aws-oidc|" + $kc + ")\\."))
              | "DNS record \(.type) \(.name)"'
   return 0
 }

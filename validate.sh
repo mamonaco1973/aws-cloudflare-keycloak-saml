@@ -7,7 +7,8 @@
 #                     and it has no private-network (WARP) routes
 #   aws-saml gate     without a session, each site redirects to Access
 #   aws-oidc gate
-#   Keycloak DNS      its public name resolves only to 10.x addresses
+#   Keycloak DNS      its record in the Cloudflare zone is DNS-only, and
+#                     public DNS answers only 10.x addresses
 #   Keycloak outside  from this machine, on the internet, it cannot be
 #                     reached at all
 #   Nothing public    the ALB is internal and no instance in the VPC has
@@ -161,16 +162,29 @@ done
 # ------------------------------------------------------------------------------
 # DNS: public name, private answers
 # ------------------------------------------------------------------------------
+# The record is in the Cloudflare zone and must be DNS-only: proxied, the
+# answer would be Cloudflare's edge, not the ALB.
+# ------------------------------------------------------------------------------
 
 ok=no
+kc_proxied=$(curl -sS --max-time 20 \
+  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  "https://api.cloudflare.com/client/v4/zones?name=${CF_ZONE}" \
+  | jq -r '.result[0].id' \
+  | xargs -I{} curl -sS --max-time 20 \
+      -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+      "https://api.cloudflare.com/client/v4/zones/{}/dns_records?name=${kc_fqdn}" \
+  | jq -r '.result[0].proxied | if . == null then "missing" else tostring end')
 answers=$(dig +short A "${kc_fqdn}" @1.1.1.1 | grep -E '^[0-9.]+$' | sort \
   | tr '\n' ' ' | sed 's/ $//' || true)
-if [[ -z "${answers}" ]]; then
+if [[ "${kc_proxied}" != "false" ]]; then
+  detail="Cloudflare record proxied=${kc_proxied}"
+elif [[ -z "${answers}" ]]; then
   detail="no answer from public DNS"
 elif grep -qvE '^10\.' <<<"$(tr ' ' '\n' <<<"${answers}")"; then
   detail="public address in ${answers}"
 else
-  detail="${answers} (public DNS, 1.1.1.1)"
+  detail="DNS-only; ${answers} (1.1.1.1)"
   ok=yes
 fi
 result "Keycloak DNS" "${detail}" "${ok}"
