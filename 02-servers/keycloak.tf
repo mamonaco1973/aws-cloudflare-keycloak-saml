@@ -12,7 +12,11 @@
 #   - reads its secrets and the svc-keycloak bind password
 #   - pins the domain controller's LDAPS certificate as its trust store
 #   - starts Keycloak with --import-realm (scripts/realm.json.tpl): the
-#     realm, LDAP federation to mini-AD, and the two Cloudflare clients
+#     realm, LDAP federation to mini-AD, and the two Cloudflare clients.
+#     The SAML client gets no default client scopes: the realm's role_list
+#     scope adds a second role-list mapper ("Role"), Keycloak applies only
+#     one per client, and which one is not fixed, so the "groups"
+#     attribute Access's policy needs would sometimes be missing.
 #   - installs Terraform's SAML signing key as the realm's active key
 # ==============================================================================
 

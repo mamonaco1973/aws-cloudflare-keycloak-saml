@@ -53,6 +53,8 @@
       "enabled": true,
       "protocol": "saml",
       "frontchannelLogout": false,
+      "defaultClientScopes": [],
+      "optionalClientScopes": [],
       "redirectUris": ["${callback}"],
       "attributes": {
         "saml_assertion_consumer_url_post": "${callback}",
