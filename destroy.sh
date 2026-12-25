@@ -93,6 +93,28 @@ cf_get() {
     "https://api.cloudflare.com/client/v4/$1"
 }
 
+# ec2_exists ARN: true if EC2 still has the resource. Types the lab does
+# not make are assumed to exist, so they are reported.
+ec2_exists() {
+  local id=${1##*/} kind
+  kind=${1#*:ec2:*:*:}
+  kind=${kind%%/*}
+  case "${kind}" in
+    subnet)           aws ec2 describe-subnets --subnet-ids "${id}" ;;
+    vpc)              aws ec2 describe-vpcs --vpc-ids "${id}" ;;
+    security-group)   aws ec2 describe-security-groups --group-ids "${id}" ;;
+    route-table)      aws ec2 describe-route-tables --route-table-ids "${id}" ;;
+    internet-gateway) aws ec2 describe-internet-gateways \
+                        --internet-gateway-ids "${id}" ;;
+    elastic-ip)       aws ec2 describe-addresses --allocation-ids "${id}" ;;
+    volume)           aws ec2 describe-volumes --volume-ids "${id}" ;;
+    dhcp-options)     aws ec2 describe-dhcp-options --dhcp-options-ids "${id}" ;;
+    network-interface) aws ec2 describe-network-interfaces \
+                        --network-interface-ids "${id}" ;;
+    *)                true ;;
+  esac >/dev/null 2>&1
+}
+
 leftovers() {
   # AWS: anything tagged with the lab (default_tags in both stages). The
   # tag index lags deletes by minutes, so EC2 hits are confirmed with EC2
@@ -108,25 +130,16 @@ leftovers() {
           state=$(aws ec2 describe-instances --instance-ids "${id}" \
             --query "Reservations[0].Instances[0].State.Name" \
             --output text 2>/dev/null || echo gone)
-          [[ "${state}" == "terminated" || "${state}" == "gone" ]] \
-            && continue ;;
+          [[ "${state}" =~ ^(terminated|gone|None)$ ]] && continue ;;
         *":natgateway/"*)
           state=$(aws ec2 describe-nat-gateways --nat-gateway-ids "${id}" \
             --query "NatGateways[0].State" --output text \
             2>/dev/null || echo gone)
-          [[ "${state}" == "deleted" || "${state}" == "gone" ]] \
-            && continue ;;
-        *":volume/"*)
-          # A deleted volume keeps its tags for a while; ask for it.
-          aws ec2 describe-volumes --volume-ids "${id}" >/dev/null 2>&1 \
-            || continue ;;
+          [[ "${state}" =~ ^(deleted|gone|None)$ ]] && continue ;;
         *":ec2:"*)
-          # Subnets, security groups and the rest: EC2 drops their tags
-          # when they are deleted, so no tags = gone.
-          [[ "$(aws ec2 describe-tags \
-              --filters "Name=resource-id,Values=${id}" \
-              --query "length(Tags)" --output text 2>/dev/null)" == "0" ]] \
-            && continue ;;
+          # Ask EC2 for the resource itself: deleted subnets, volumes and
+          # others keep their tags for a while after they are gone.
+          ec2_exists "${arn}" || continue ;;
         *":secret:"*)
           aws secretsmanager describe-secret --secret-id "${arn}" \
             >/dev/null 2>&1 || continue ;;
